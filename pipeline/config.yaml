@@ -1,0 +1,29 @@
+# Distance entre centres de deux cases voisines, en kilomètres.
+hex_km: 15
+# Part minimale de terre pour qu'une case soit conservée.
+min_land_frac: 0.2
+# Nombre d'aires d'attraction des villes (INSEE) retenues comme villes jouables.
+top_cities: 300
+# Résolution de l'échantillonnage Corine Land Cover, en mètres par pixel.
+corine_px_m: 500
+
+cache_dir: cache
+out_dir: ../data
+
+urls:
+  communes: "https://geo.api.gouv.fr/communes?fields=nom,code,population,centre,surface,codeDepartement,codeRegion&format=json"
+  regions_geojson: "https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/regions-version-simplifiee.geojson"
+  departements_geojson: "https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/departements-version-simplifiee.geojson"
+  altimetrie: "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json"
+  corine_export: "https://image.discomap.eea.europa.eu/arcgis/rest/services/Corine/CLC2018_WM/MapServer/export"
+  melodi_catalog: "https://api.insee.fr/melodi/catalog/all"
+  aav: "https://www.insee.fr/fr/statistiques/fichier/4803954/AAV2020_au_01-01-2024.zip"
+  urssaf: "https://open.urssaf.fr/api/explore/v2.1/catalog/datasets/etablissements-et-effectifs-salaries-au-niveau-commune-x-ape-last"
+  odre: "https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/registre-national-installation-production-stockage-electricite-agrege"
+  gaspar: "https://files.georisques.fr/GASPAR/gaspar.zip"
+  merimee: "https://ministere-culture.s3.sbg.io.cloud.ovh.net/POP/merimee.csv"
+  musees: "https://ministere-culture.s3.sbg.io.cloud.ovh.net/FREQ_MUSEES/ENTREES_ET_CATEGORIES_DE_PUBLIC.csv"
+  esr: "https://data.enseignementsup-recherche.gouv.fr/api/explore/v2.1/catalog/datasets/fr-esr-atlas_regional-effectifs-d-etudiants-inscrits"
+  aoc: "https://static.data.gouv.fr/resources/aires-et-produits-aoc-aop-et-igp/20251009-122906/2025-03-10-comagri-aires-produits.csv"
+  sncf_gares: "https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs"
+  sncf_frequentation: "https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/frequentation-gares"

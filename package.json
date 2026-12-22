@@ -1,0 +1,27 @@
+{
+  "name": "dataciv",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @dataciv/web",
+    "build": "npm run build -w @dataciv/web",
+    "preview": "npm run preview -w @dataciv/web",
+    "test": "npm run test -w @dataciv/engine",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "data": "cd pipeline && .venv/bin/python -m dataciv.run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^26.6.12",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^4.1.12"
+  }
+}
