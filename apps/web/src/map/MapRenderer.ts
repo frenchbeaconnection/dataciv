@@ -2,12 +2,15 @@ import { tileKey, type GameState, type World } from '@dataciv/engine';
 import { Application, Container, Graphics } from 'pixi.js';
 import type { LensId } from './lenses';
 import { layoutBanners, type BannerLayout } from './banners';
+import { ArtLayer } from './artLayer';
+import { buildArtMap } from './artWorld';
 import { attachCamera } from './camera';
-import { cityTilesAt, drawCities } from './cityArt';
+import { FACTION_COLORS } from './colors';
 import { axialAt, buildGeometry, edgePoints, hexPoints, hexPointsXY, tileAt, type Geometry } from './geometry';
-import { drawGlyphs } from './glyphs';
-import { GLYPHS_MIN_RPX, lodFor, type Lod } from './lod';
+import { lodFor, type Lod } from './lod';
 import { SEA_NEIGHBORS, type SeaKind } from './sea';
+
+const ART_DELAY_MS = 90;
 
 export interface RendererCallbacks {
   onTap(tile: number): void;
@@ -22,8 +25,8 @@ export class MapRenderer {
   private root = new Container();
   private sea = new Graphics();
   private tiles = new Graphics();
-  private glyphs = new Graphics();
-  private cities = new Graphics();
+  private art: ArtLayer;
+  private artTimer = 0;
   private borders = new Graphics();
   private routes = new Graphics();
   private overlay = new Graphics();
@@ -41,6 +44,7 @@ export class MapRenderer {
 
   constructor(private world: World, private callbacks: RendererCallbacks) {
     this.geo = buildGeometry(world);
+    this.art = new ArtLayer(world, buildArtMap(world, this.geo.size));
   }
 
   async mount(el: HTMLElement): Promise<boolean> {
@@ -57,7 +61,7 @@ export class MapRenderer {
     }
     el.insertBefore(this.app.canvas, el.firstChild);
     this.app.canvas.style.touchAction = 'none';
-    this.root.addChild(this.sea, this.tiles, this.glyphs, this.cities, this.borders, this.routes, this.overlay, this.markers);
+    this.root.addChild(this.sea, this.tiles, this.art.ground.sprite, this.borders, this.art.towns.sprite, this.routes, this.overlay, this.markers);
     this.drawSea();
     this.app.stage.addChild(this.root);
     this.detach = attachCamera(this.app.canvas, this.root, {
@@ -82,8 +86,10 @@ export class MapRenderer {
 
   destroy() {
     this.destroyed = true;
+    clearTimeout(this.artTimer);
     if (!this.ready) return;
     this.detach?.();
+    this.art.destroy();
     this.app.destroy({ removeView: true }, { children: true });
   }
 
@@ -134,13 +140,26 @@ export class MapRenderer {
     this.lastState = state;
     this.lastLens = lens;
     this.lastCity = selectedCity;
-    const rpx = this.geo.size * this.root.scale.x;
-    this.lod = lodFor(rpx);
-    const skip = cityTilesAt(this.world, state, rpx);
-    if (lens === 'aucune' && rpx >= GLYPHS_MIN_RPX) drawGlyphs(this.glyphs, this.world, this.geo, this.lod, skip);
-    else this.glyphs.clear();
-    drawCities(this.cities, this.world, this.geo, state, this.lod, rpx, selectedCity);
+    this.lod = lodFor(this.geo.size * this.root.scale.x);
+    this.art.setState(state);
+    this.renderArt();
     this.syncBanners();
+  }
+
+  private renderArt() {
+    clearTimeout(this.artTimer);
+    if (!this.ready) return;
+    const { width, height } = this.app.screen;
+    this.art.render(
+      { scale: this.root.scale.x, x: this.root.position.x, y: this.root.position.y, width, height },
+      this.lastLens === 'aucune',
+      this.lastCity,
+    );
+  }
+
+  private scheduleArt() {
+    clearTimeout(this.artTimer);
+    this.artTimer = window.setTimeout(() => this.renderArt(), ART_DELAY_MS);
   }
 
   /** Plateau continental, large et rivage — rendu une fois, sous les terres. */
@@ -191,6 +210,20 @@ export class MapRenderer {
         else if (owner[n] !== owner[i]) city.push(...edge);
       }
     }
+    const band = 0.22;
+    for (let i = 0; i < this.world.size; i++) {
+      const color = FACTION_COLORS[control[i]];
+      if (color === undefined || (state && !state.explored[i])) continue;
+      const cx = this.geo.x[i];
+      const cy = this.geo.y[i];
+      for (let k = 0; k < 6; k++) {
+        const n = this.world.neighbors[i * 6 + k];
+        if (n >= 0 ? control[n] === control[i] : this.world.data.tiles.cote[i]) continue;
+        const [x0, y0, x1, y1] = edgePoints(this.geo, i, k);
+        g.poly([x0, y0, x1, y1, x1 + (cx - x1) * band, y1 + (cy - y1) * band, x0 + (cx - x0) * band, y0 + (cy - y0) * band]);
+        g.fill({ color, alpha: 0.6 });
+      }
+    }
     const strokeSegments = (pts: number[], width: number, color: number, alpha: number) => {
       for (let j = 0; j < pts.length; j += 4) g.moveTo(pts[j], pts[j + 1]).lineTo(pts[j + 2], pts[j + 3]);
       g.stroke({ width, color, alpha, cap: 'round' });
@@ -214,23 +247,12 @@ export class MapRenderer {
 
   drawMarkers(state: GameState | null) {
     const g = this.markers.clear();
-    const r = this.geo.size * 0.16;
+    const r = this.geo.size * 0.09;
     for (const w of this.world.data.merveilles) {
       if (state && !state.explored[w.tile]) continue;
-      const x = this.geo.x[w.tile] + this.geo.size * 0.28;
-      const y = this.geo.y[w.tile] - this.geo.size * 0.35;
+      const x = this.geo.x[w.tile] + this.geo.size * 0.55;
+      const y = this.geo.y[w.tile] + this.geo.size * 0.5;
       g.poly([x, y - r, x + r * 0.7, y - r * 0.2, x + r * 0.4, y + r, x - r * 0.4, y + r, x - r * 0.7, y - r * 0.2]).fill(0xc9a45c).stroke({ width: 0.35, color: 0x120d06 });
-    }
-    const t = this.world.data.tiles;
-    const rpx = this.geo.size * this.root.scale.x;
-    if (rpx > 16) {
-      for (let i = 0; i < this.world.size; i++) {
-        const res = t.ressource[i];
-        if (!res || (state && !state.explored[i])) continue;
-        const x = this.geo.x[i];
-        const y = this.geo.y[i] + this.geo.size * 0.28;
-        g.circle(x, y, 1.1).fill(0x1b2838).stroke({ width: 0.35, color: 0xc9a45c });
-      }
     }
   }
 
@@ -243,13 +265,14 @@ export class MapRenderer {
   private onCamera() {
     if (!this.ready) return;
     const rpx = this.geo.size * this.root.scale.x;
-    const key = `${lodFor(rpx)}|${rpx >= GLYPHS_MIN_RPX}|${rpx > 11}|${rpx > 16}`;
+    const key = `${rpx > 11}`;
     if (key !== this.artKey) {
       this.artKey = key;
       if (this.lastColors) this.drawTiles(this.lastColors);
-      this.drawDetail(this.lastState, this.lastLens, this.lastCity);
-      this.drawMarkers(this.lastState);
-    } else this.syncBanners();
+    }
+    this.lod = lodFor(rpx);
+    this.syncBanners();
+    this.scheduleArt();
   }
 
   private syncBanners() {

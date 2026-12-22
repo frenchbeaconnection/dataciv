@@ -1,5 +1,6 @@
 import { RISK_KEYS, type GameState, type World } from '@dataciv/engine';
-import { FACTION_COLORS, PALETTE, RAMPS, TERRAIN_COLORS, TERRAIN_LABELS, mix, ramp } from './colors';
+import { PALETTE, RAMPS, TERRAIN_COLORS, TERRAIN_LABELS, mix, ramp } from './colors';
+import { hash01 } from './lod';
 import { SEA_COAST, SEA_DEEP, SEA_SHELF } from './sea';
 
 export type LensId = 'aucune' | 'relief' | 'revenus' | 'diplomes' | 'emploi' | 'energie' | 'risques' | 'culture' | 'population';
@@ -56,9 +57,8 @@ export const LENSES: LensDef[] = [
       const t = world.data.tiles;
       const colors = t.terrain.map((terrain, i) => {
         const base = TERRAIN_COLORS[terrain] ?? NO_DATA;
-        if (!state) return base;
-        const tinted = mix(base, FACTION_COLORS[state.tileControl[i]] ?? base, 0.4);
-        return state.explored[i] ? tinted : mix(tinted, OCEAN, 0.55);
+        const shaded = mix(base, hash01(i, 7) < 0.5 ? 0xffffff : 0x000000, hash01(i, 8) * 0.05);
+        return !state || state.explored[i] ? shaded : mix(shaded, OCEAN, 0.55);
       });
       const items = [
         ...Object.entries(TERRAIN_LABELS).map(([k, label]) => ({ label, color: TERRAIN_COLORS[k] })),

@@ -80,6 +80,10 @@ Le build est entièrement statique : environ 600 Ko de JavaScript et 680 Ko de d
 
 La partie est sauvegardée dans le navigateur (`localStorage`) : automatiquement chaque année de jeu, et à la demande avec le bouton « Sauver ».
 
+## Art de la carte
+
+Les forêts, champs, reliefs et tuiles de villes sont dessinés par les modules d'art d'[usaciv](https://karpathy.ai/usaciv/) (© 2026 Andrej Karpathy, licence MIT), repris dans `apps/web/src/map/usaciv/` avec leur licence. `apps/web/src/map/artWorld.ts` traduit la grille et les terrains DataCiv vers leur format.
+
 ## Licences des données
 
 Les jeux de données de l'INSEE, de l'IGN, de l'URSSAF, d'ODRÉ, de Géorisques, du ministère de la Culture, du MESR, de l'INAO et de SNCF Voyageurs sont publiés sous [Licence Ouverte / Etalab 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/) ou ODbL. Corine Land Cover © Union européenne, Copernicus Land Monitoring Service. Les trafics aéroportuaires (UAF) et portuaires sont des valeurs publiques arrondies, saisies à la main. La liste complète des sources est consultable dans le jeu.

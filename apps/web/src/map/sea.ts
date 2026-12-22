@@ -38,7 +38,7 @@ function axialXY(size: number, q: number, r: number): { x: number; y: number } {
 function seaColor(dist: number, q: number, r: number): number {
   const t = Math.min(1, (dist - 1) / 10);
   const base = mix(SEA_COAST, SEA_DEEP, t);
-  const jitter = (hash01(q, r) - 0.5) * 0.12;
+  const jitter = (hash01(q, r) - 0.5) * 0.12 * (1 - t);
   return mix(base, jitter > 0 ? 0x3a80b0 : 0x0a1c30, Math.abs(jitter));
 }
 
