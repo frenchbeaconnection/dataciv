@@ -14,7 +14,7 @@ export function DiplomacyPanel() {
   const [tab, setTab] = useState<'regions' | 'routes'>('regions');
   const openPanel = useStore((s) => s.openPanel);
   return (
-    <Panel title="Diplomatie" onClose={() => openPanel(null)}>
+    <Panel title="Diplomatie" kind="Relations" onClose={() => openPanel(null)}>
       <Tabs tabs={[['regions', 'Régions'], ['routes', 'Routes commerciales']]} value={tab} onChange={setTab} />
       {tab === 'regions' ? <Regions /> : <Routes />}
     </Panel>

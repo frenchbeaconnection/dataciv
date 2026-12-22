@@ -65,7 +65,7 @@ export function ExplorerPanel() {
   const regionName = (code: string) => world.regionNames[code] ?? code;
 
   return (
-    <Panel title="Explorer" subtitle="96 départements, données brutes des sources ouvertes" onClose={() => { setHighlight([]); openPanel(null); }} wide>
+    <Panel title="Explorer" kind="Almanach" subtitle="96 départements, données brutes des sources ouvertes" onClose={() => { setHighlight([]); openPanel(null); }} wide>
       <Section title="Nuage de points">
         <div className="row">
           <label>X <select value={x} onChange={(e) => setX(e.target.value)}>{cols.map((c) => <option key={c.cle} value={c.cle}>{c.label}</option>)}</select></label>

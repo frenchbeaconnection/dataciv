@@ -1,12 +1,18 @@
-import { citySize, type GameState, type World } from '@dataciv/engine';
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { tileKey, type GameState, type World } from '@dataciv/engine';
+import { Application, Container, Graphics } from 'pixi.js';
+import type { LensId } from './lenses';
+import { layoutBanners, type BannerLayout } from './banners';
 import { attachCamera } from './camera';
-import { FACTION_COLORS } from './colors';
-import { buildGeometry, edgePoints, hexPoints, tileAt, type Geometry } from './geometry';
+import { cityTilesAt, drawCities } from './cityArt';
+import { axialAt, buildGeometry, edgePoints, hexPoints, hexPointsXY, tileAt, type Geometry } from './geometry';
+import { drawGlyphs } from './glyphs';
+import { GLYPHS_MIN_RPX, lodFor, type Lod } from './lod';
+import { SEA_NEIGHBORS, type SeaKind } from './sea';
 
 export interface RendererCallbacks {
   onTap(tile: number): void;
-  onHover(tile: number, x: number, y: number): void;
+  onHover(tile: number, x: number, y: number, sea?: SeaKind): void;
+  onBanners(banners: BannerLayout[]): void;
 }
 
 /** Rendu impératif de la carte : couches PixiJS redessinées à la demande. */
@@ -14,18 +20,24 @@ export class MapRenderer {
   readonly geo: Geometry;
   private app = new Application();
   private root = new Container();
+  private sea = new Graphics();
   private tiles = new Graphics();
+  private glyphs = new Graphics();
+  private cities = new Graphics();
   private borders = new Graphics();
   private routes = new Graphics();
   private overlay = new Graphics();
   private markers = new Graphics();
-  private labels = new Container();
-  private cityLabels: Text[] = [];
   private ready = false;
   private destroyed = false;
   private detach: (() => void) | null = null;
   private fitScale = 1;
-  private sizes: number[] = [];
+  private lod: Lod = 'far';
+  private lastState: GameState | null = null;
+  private lastLens: LensId = 'aucune';
+  private lastCity: number | null = null;
+  private lastColors: number[] | null = null;
+  private artKey = '';
 
   constructor(private world: World, private callbacks: RendererCallbacks) {
     this.geo = buildGeometry(world);
@@ -34,7 +46,7 @@ export class MapRenderer {
   async mount(el: HTMLElement): Promise<boolean> {
     await this.app.init({
       resizeTo: el,
-      background: 0x0b0f17,
+      background: 0x0d2a47,
       antialias: true,
       autoDensity: true,
       resolution: Math.min(2, window.devicePixelRatio || 1),
@@ -43,19 +55,26 @@ export class MapRenderer {
       this.app.destroy({ removeView: true }, { children: true });
       return false;
     }
-    el.appendChild(this.app.canvas);
+    el.insertBefore(this.app.canvas, el.firstChild);
     this.app.canvas.style.touchAction = 'none';
-    this.root.addChild(this.tiles, this.borders, this.routes, this.overlay, this.markers, this.labels);
+    this.root.addChild(this.sea, this.tiles, this.glyphs, this.cities, this.borders, this.routes, this.overlay, this.markers);
+    this.drawSea();
     this.app.stage.addChild(this.root);
-    this.createLabels();
     this.detach = attachCamera(this.app.canvas, this.root, {
       minScale: () => this.fitScale * 0.6,
       maxScale: 60,
-      onChange: () => this.updateLabelScale(),
+      onChange: () => this.onCamera(),
       onTap: (x, y) => this.callbacks.onTap(this.pick(x, y)),
-      onHover: (x, y, inside) => this.callbacks.onHover(inside ? this.pick(x, y) : -1, x, y),
+      onHover: (x, y, inside) => {
+        if (!inside) {
+          this.callbacks.onHover(-1, x, y);
+          return;
+        }
+        const tile = this.pick(x, y);
+        this.callbacks.onHover(tile, x, y, tile < 0 ? this.pickSea(x, y) : undefined);
+      },
     });
-    this.app.renderer.on('resize', () => this.updateLabelScale());
+    this.app.renderer.on('resize', () => this.onCamera());
     this.ready = true;
     this.fit();
     return true;
@@ -82,21 +101,72 @@ export class MapRenderer {
       (width - (maxX - minX) * this.fitScale) / 2 - minX * this.fitScale,
       (height - (maxY - minY) * this.fitScale) / 2 - minY * this.fitScale,
     );
-    this.updateLabelScale();
+    this.onCamera();
   }
 
   /** Centre la case dans la zone visible, hors panneau (`inset` : marges droite et basse en pixels). */
-  centerOn(tile: number, inset = { right: 0, bottom: 0 }, minScale = 2.2) {
+  centerOn(tile: number, inset = { right: 0, bottom: 0 }, minScale = 3.2) {
     const s = Math.max(this.root.scale.x, minScale);
     const { width, height } = this.app.screen;
     this.root.scale.set(s);
     this.root.position.set((width - inset.right) / 2 - this.geo.x[tile] * s, (height - inset.bottom) / 2 - this.geo.y[tile] * s);
-    this.updateLabelScale();
+    this.onCamera();
   }
 
   drawTiles(colors: number[]) {
+    this.lastColors = colors;
     const g = this.tiles.clear();
-    for (let i = 0; i < this.world.size; i++) g.poly(hexPoints(this.geo, i, 0.15)).fill(colors[i]);
+    for (let i = 0; i < this.world.size; i++) g.poly(hexPoints(this.geo, i, -0.2)).fill(colors[i]);
+    const rpx = this.geo.size * this.root.scale.x;
+    if (rpx > 11) {
+      for (let i = 0; i < this.world.size; i++) {
+        const pts = hexPoints(this.geo, i, 0);
+        g.moveTo(pts[0], pts[1]);
+        for (let k = 1; k < 6; k++) g.lineTo(pts[k * 2], pts[k * 2 + 1]);
+        g.closePath();
+      }
+      g.stroke({ width: 0.15, color: 0x120d06, alpha: Math.min(0.18, (rpx - 11) * 0.012) });
+    }
+  }
+
+  /** Glyphes de terrain, tuiles de ville et bannières (selon le zoom et la lentille). */
+  drawDetail(state: GameState | null, lens: LensId, selectedCity: number | null) {
+    this.lastState = state;
+    this.lastLens = lens;
+    this.lastCity = selectedCity;
+    const rpx = this.geo.size * this.root.scale.x;
+    this.lod = lodFor(rpx);
+    const skip = cityTilesAt(this.world, state, rpx);
+    if (lens === 'aucune' && rpx >= GLYPHS_MIN_RPX) drawGlyphs(this.glyphs, this.world, this.geo, this.lod, skip);
+    else this.glyphs.clear();
+    drawCities(this.cities, this.world, this.geo, state, this.lod, rpx, selectedCity);
+    this.syncBanners();
+  }
+
+  /** Plateau continental, large et rivage — rendu une fois, sous les terres. */
+  private drawSea() {
+    const g = this.sea.clear();
+    const { size, sea } = this.geo;
+    for (const c of sea) g.poly(hexPointsXY(size, c.x, c.y, 0.12)).fill(c.color);
+    for (let i = 0; i < this.world.size; i++) {
+      if (!this.world.data.tiles.cote[i]) continue;
+      for (let k = 0; k < 6; k++) {
+        if (this.world.neighbors[i * 6 + k] >= 0) continue;
+        const nq = this.world.data.tiles.q[i] + SEA_NEIGHBORS[k][0];
+        const nr = this.world.data.tiles.r[i] + SEA_NEIGHBORS[k][1];
+        const cell = this.geo.seaIndex.get(tileKey(nq, nr));
+        if (!cell || cell.kind === 'etranger') continue;
+        const [x0, y0, x1, y1] = edgePoints(this.geo, i, k);
+        g.moveTo(x0, y0).lineTo(x1, y1);
+      }
+    }
+    g.stroke({ width: 0.9, color: 0xb7e0f2, alpha: 0.55, cap: 'round', join: 'round' });
+  }
+
+  private pickSea(x: number, y: number): SeaKind | undefined {
+    const p = this.root.toLocal({ x, y });
+    const [q, r] = axialAt(this.geo, p.x, p.y);
+    return this.geo.seaIndex.get(tileKey(q, r))?.kind;
   }
 
   /** Frontières de factions (épaisses) et de territoires urbains (fines). */
@@ -111,7 +181,13 @@ export class MapRenderer {
         const n = this.world.neighbors[i * 6 + k];
         if (n >= 0 && n < i) continue;
         const edge = edgePoints(this.geo, i, k);
-        if (n < 0 || control[n] !== control[i]) faction.push(...edge);
+        if (n < 0) {
+          const nq = this.world.data.tiles.q[i] + SEA_NEIGHBORS[k][0];
+          const nr = this.world.data.tiles.r[i] + SEA_NEIGHBORS[k][1];
+          const water = this.geo.seaIndex.get(tileKey(nq, nr));
+          if (water && water.kind !== 'etranger') continue;
+          faction.push(...edge);
+        } else if (control[n] !== control[i]) faction.push(...edge);
         else if (owner[n] !== owner[i]) city.push(...edge);
       }
     }
@@ -119,8 +195,8 @@ export class MapRenderer {
       for (let j = 0; j < pts.length; j += 4) g.moveTo(pts[j], pts[j + 1]).lineTo(pts[j + 2], pts[j + 3]);
       g.stroke({ width, color, alpha, cap: 'round' });
     };
-    strokeSegments(city, 0.5, 0x0b0f17, 0.35);
-    strokeSegments(faction, 1.6, 0xf8f9fa, 0.85);
+    strokeSegments(city, 0.5, 0x120d06, 0.4);
+    strokeSegments(faction, 1.6, 0xecd08e, 0.55);
   }
 
   drawRoutes(state: GameState | null) {
@@ -132,59 +208,61 @@ export class MapRenderer {
       const b = this.world.cityData[route.to].tile;
       const mine = route.faction === state.player;
       g.moveTo(this.geo.x[a], this.geo.y[a]).lineTo(this.geo.x[b], this.geo.y[b]);
-      g.stroke({ width: mine ? 1.4 : 0.7, color: mine ? 0xffd43b : 0xffffff, alpha: mine ? 0.9 : 0.25 });
+      g.stroke({ width: mine ? 1.4 : 0.7, color: mine ? 0xc9a45c : 0xefe4c6, alpha: mine ? 0.9 : 0.25 });
     }
   }
 
   drawMarkers(state: GameState | null) {
     const g = this.markers.clear();
+    const r = this.geo.size * 0.16;
     for (const w of this.world.data.merveilles) {
       if (state && !state.explored[w.tile]) continue;
-      const x = this.geo.x[w.tile] + this.geo.size * 0.45;
-      const y = this.geo.y[w.tile] - this.geo.size * 0.45;
-      const r = 1.8;
-      g.poly([x, y - r, x + r, y, x, y + r, x - r, y]).fill(0xffd43b).stroke({ width: 0.4, color: 0x0b0f17 });
+      const x = this.geo.x[w.tile] + this.geo.size * 0.28;
+      const y = this.geo.y[w.tile] - this.geo.size * 0.35;
+      g.poly([x, y - r, x + r * 0.7, y - r * 0.2, x + r * 0.4, y + r, x - r * 0.4, y + r, x - r * 0.7, y - r * 0.2]).fill(0xc9a45c).stroke({ width: 0.35, color: 0x120d06 });
     }
-    this.sizes = this.world.cityData.map((c, id) => citySize(state?.cities[id].pop ?? c.population));
-    this.world.cityData.forEach((c, id) => {
-      const faction = state?.cities[id].faction ?? c.reg;
-      const hidden = state && !state.explored[c.tile];
-      const r = 1.2 + this.sizes[id] * 0.22;
-      g.circle(this.geo.x[c.tile], this.geo.y[c.tile], r).fill({ color: FACTION_COLORS[faction] ?? 0xffffff, alpha: hidden ? 0.25 : 1 });
-      g.stroke({ width: 0.5, color: faction === state?.player ? 0xffd43b : 0xf8f9fa, alpha: hidden ? 0.3 : 1 });
-      const label = this.cityLabels[id];
-      label.text = hidden ? '' : c.nom;
-    });
-    this.updateLabelScale();
+    const t = this.world.data.tiles;
+    const rpx = this.geo.size * this.root.scale.x;
+    if (rpx > 16) {
+      for (let i = 0; i < this.world.size; i++) {
+        const res = t.ressource[i];
+        if (!res || (state && !state.explored[i])) continue;
+        const x = this.geo.x[i];
+        const y = this.geo.y[i] + this.geo.size * 0.28;
+        g.circle(x, y, 1.1).fill(0x1b2838).stroke({ width: 0.35, color: 0xc9a45c });
+      }
+    }
   }
 
   drawOverlay(selected: number | null, highlight: Set<number>) {
     const g = this.overlay.clear();
-    for (const i of highlight) g.poly(hexPoints(this.geo, i, 0.6)).stroke({ width: 1, color: 0x66d9e8, alpha: 0.9 });
-    if (selected !== null && selected >= 0) g.poly(hexPoints(this.geo, selected, 0.4)).stroke({ width: 1.4, color: 0xffffff });
+    for (const i of highlight) g.poly(hexPoints(this.geo, i, 0.6)).stroke({ width: 1, color: 0xc9a45c, alpha: 0.9 });
+    if (selected !== null && selected >= 0) g.poly(hexPoints(this.geo, selected, 0.4)).stroke({ width: 1.4, color: 0xecd08e });
   }
 
-  private createLabels() {
-    this.cityLabels = this.world.cityData.map((c) => {
-      const t = new Text({
-        text: c.nom,
-        style: { fontFamily: 'system-ui, sans-serif', fontSize: 12, fontWeight: '600', fill: 0xffffff, stroke: { color: 0x0b0f17, width: 3 } },
-        resolution: 2,
-      });
-      t.anchor.set(0.5, 0);
-      t.position.set(this.geo.x[c.tile], this.geo.y[c.tile] + 2.5);
-      this.labels.addChild(t);
-      return t;
-    });
+  private onCamera() {
+    if (!this.ready) return;
+    const rpx = this.geo.size * this.root.scale.x;
+    const key = `${lodFor(rpx)}|${rpx >= GLYPHS_MIN_RPX}|${rpx > 11}|${rpx > 16}`;
+    if (key !== this.artKey) {
+      this.artKey = key;
+      if (this.lastColors) this.drawTiles(this.lastColors);
+      this.drawDetail(this.lastState, this.lastLens, this.lastCity);
+      this.drawMarkers(this.lastState);
+    } else this.syncBanners();
   }
 
-  /** Taille d'étiquette constante à l'écran ; seules les grandes villes s'affichent en vue large. */
-  private updateLabelScale() {
+  private syncBanners() {
     const s = this.root.scale.x;
-    const minSize = s < 0.5 ? 17 : s < 0.9 ? 15 : s < 1.6 ? 12 : s < 3 ? 9 : s < 6 ? 5 : 0;
-    this.cityLabels.forEach((t, id) => {
-      t.scale.set(1 / s);
-      t.visible = (this.sizes[id] ?? 0) >= minSize;
-    });
+    const { width, height } = this.app.screen;
+    const banners = layoutBanners(
+      this.world,
+      this.lastState,
+      (tile) => ({ x: this.root.position.x + this.geo.x[tile] * s, y: this.root.position.y + this.geo.y[tile] * s }),
+      { w: width, h: height },
+      this.lod,
+      this.lastCity,
+    );
+    this.callbacks.onBanners?.(banners);
   }
 }

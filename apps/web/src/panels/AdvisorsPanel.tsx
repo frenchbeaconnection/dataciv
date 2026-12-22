@@ -28,7 +28,7 @@ export function AdvisorsPanel() {
   const [tab, setTab] = useState<AdvisorId>('economie');
   const openPanel = useStore((s) => s.openPanel);
   return (
-    <Panel title="Conseillers" onClose={() => openPanel(null)}>
+    <Panel title="Conseillers" kind="Conseil" onClose={() => openPanel(null)}>
       <Tabs tabs={ADVISORS} value={tab} onChange={setTab} />
       {tab === 'economie' && <Economy />}
       {tab === 'science' && <Science />}

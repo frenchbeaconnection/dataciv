@@ -21,7 +21,13 @@ export function CityPanel() {
   const title = city ? city.nom : tile !== null ? TERRAIN_LABELS[world.data.tiles.terrain[tile]] : 'Sélection';
   const subtitle = city ? `${snapshot.state.factions[city.faction].nom} · taille ${citySize(city.pop)} · ${compact(city.pop)} hab.` : undefined;
   return (
-    <Panel title={title} subtitle={subtitle} onClose={() => openPanel(null)}>
+    <Panel
+      title={title}
+      subtitle={subtitle}
+      kind={city ? 'Ville' : tile !== null ? 'Case' : 'Sélection'}
+      accent={city ? hex(FACTION_COLORS[city.faction]) : undefined}
+      onClose={() => openPanel(null)}
+    >
       {tile === null && <p className="muted">Touchez une case de la carte pour voir ses données et la ville qui l’administre.</p>}
       {city && <CityView city={city} report={snapshot.reports[city.id]} state={snapshot.state} />}
       {tile !== null && <TileView tile={tile} />}

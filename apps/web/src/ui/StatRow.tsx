@@ -25,7 +25,7 @@ export function StatRow({ label, value, causes, hint, tone }: StatRowProps) {
 }
 
 /** Barre horizontale proportionnelle (main-d'œuvre, parts, jauges). */
-export function Bar({ value, max = 1, color = 'var(--accent)', label }: { value: number; max?: number; color?: string; label?: ReactNode }) {
+export function Bar({ value, max = 1, color = 'var(--gold)', label }: { value: number; max?: number; color?: string; label?: ReactNode }) {
   return (
     <div className="bar" title={typeof label === 'string' ? label : undefined}>
       <div className="bar-fill" style={{ width: `${Math.max(0, Math.min(100, (value / (max || 1)) * 100))}%`, background: color }} />
@@ -35,7 +35,7 @@ export function Bar({ value, max = 1, color = 'var(--accent)', label }: { value:
 }
 
 /** Mini-courbe SVG d'une série temporelle. */
-export function Sparkline({ values, color = 'var(--accent)', height = 36 }: { values: number[]; color?: string; height?: number }) {
+export function Sparkline({ values, color = 'var(--gold-bright)', height = 36 }: { values: number[]; color?: string; height?: number }) {
   if (values.length < 2) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);

@@ -15,7 +15,7 @@ export function TechPanel() {
   const science = Math.max(1, factionYields(state, reports, f.code).science);
   const current = f.research ? TECH_BY_ID[f.research] : null;
   return (
-    <Panel title="Recherche" subtitle={`${f.techs.length} / ${TECHS.length} technologies · ${fmt(science)} 🔬/tour`} onClose={() => openPanel(null)} wide>
+    <Panel title="Recherche" kind="Sciences" subtitle={`${f.techs.length} / ${TECHS.length} technologies · ${fmt(science)} 🔬/tour`} onClose={() => openPanel(null)} wide>
       {current && (
         <Section title="En cours">
           <Bar value={f.researchProgress} max={techCost(current.tier, f.techs.length)} label={`${current.nom} — ${fmt(f.researchProgress)}/${fmt(techCost(current.tier, f.techs.length))}`} />

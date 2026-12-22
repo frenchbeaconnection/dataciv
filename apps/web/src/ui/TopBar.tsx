@@ -18,6 +18,8 @@ export const NAV: [PanelId, string, string][] = [
 export function TopBar() {
   const p = usePlayer();
   const busy = useStore((s) => s.busy);
+  const panel = useStore((s) => s.panel);
+  const openPanel = useStore((s) => s.openPanel);
   const endTurn = useStore((s) => s.endTurn);
   const save = useStore((s) => s.save);
   const quit = useStore((s) => s.quit);
@@ -30,40 +32,80 @@ export function TopBar() {
   const cost = tech ? techCost(tech.tier, f.techs.length) : 0;
   return (
     <header className="topbar">
-      <div className="brand">
-        <strong>DataCiv</strong>
-        <span className="muted">{f.nom}</span>
+      <div className="brand" title={f.nom}>
+        <span className="brand-emblem" aria-hidden>
+          ⬡
+        </span>
+        <span className="brand-text">DataCiv</span>
       </div>
-      <div className="resources">
-        <span className="res" title="Date (un tour = un trimestre)">📅 {turnLabel(state.turn)}</span>
+      <div className="yields" aria-label="Rendements">
         <Why causes={f.lastIncome} title="Revenu net par tour">
-          <span className="res">
+          <span className="yield">
             💰 {compact(f.treasury)} <small className={net < 0 ? 'neg' : 'pos'}>{net >= 0 ? '+' : ''}{fmt(net)}</small>
+            <span className="caret" />
           </span>
         </Why>
-        {f.debt > 0 && <span className="res neg" title="Dette régionale">🏦 −{compact(f.debt)}</span>}
-        <span className="res" title={tech ? `Recherche : ${tech.nom}` : 'Aucune recherche en cours'}>
-          🔬 {fmt(yields.science)} {tech ? <small>{tech.nom} {pct(Math.min(1, f.researchProgress / cost))}</small> : <small className="warn">à choisir</small>}
+        {f.debt > 0 && (
+          <span className="yield neg" title="Dette régionale">
+            🏦 −{compact(f.debt)}
+          </span>
+        )}
+        <span className="yield" title={tech ? `Recherche : ${tech.nom}` : 'Aucune recherche en cours'}>
+          🔬 {fmt(yields.science)} {tech ? <small>{pct(Math.min(1, f.researchProgress / cost))}</small> : <small className="warn">—</small>}
         </span>
-        <span className="res" title="Part de la culture produite en France (victoire à 18 %)">🎭 {pct(cultureShare(state, f.code), 1)}</span>
-        <span className="res" title="Capital politique">🏛️ {fmt(f.politicalCapital)}</span>
-        <span className={`res ${f.energy.balance < 0 ? 'neg' : ''}`} title="Bilan électrique (MW)">⚡ {f.energy.balance >= 0 ? '+' : ''}{compact(f.energy.balance)}</span>
-        <span className="res" title="Réchauffement climatique">🌡️ +{fmt(state.climate.warming, 2)} °C</span>
+        <span className="yield" title="Part de la culture produite en France (victoire à 18 %)">
+          🎭 {pct(cultureShare(state, f.code), 1)}
+        </span>
+        <span className="yield" title="Capital politique">
+          🏛️ {fmt(f.politicalCapital)}
+        </span>
+        <span className={`yield ${f.energy.balance < 0 ? 'neg' : ''}`} title="Bilan électrique (MW)">
+          ⚡ {f.energy.balance >= 0 ? '+' : ''}{compact(f.energy.balance)}
+        </span>
+        <span className="yield" title="Réchauffement climatique">
+          🌡️ +{fmt(state.climate.warming, 2)} °C
+        </span>
       </div>
-      <div className="actions">
+      <div className="spacer" />
+      <div className="turn">
+        {turnLabel(state.turn)}
+      </div>
+      <div className="tb-buttons">
+        <nav className="tb-nav" aria-label="Panneaux">
+          {NAV.map(([id, icon, label]) => (
+            <button
+              key={id}
+              className={`btn btn-icon${panel === id ? ' active' : ''}`}
+              onClick={() => openPanel(panel === id ? null : id)}
+              aria-label={label}
+              title={label}
+              aria-pressed={panel === id}
+            >
+              <span aria-hidden>{icon}</span>
+              <span className="lbl">{label}</span>
+            </button>
+          ))}
+        </nav>
         <button
-          className="ghost"
+          className="btn"
           onClick={() => {
             save();
             notify('Partie sauvegardée dans ce navigateur');
           }}
+          title="Sauvegarder"
         >
-          Sauver
+          <span className="lbl">Sauver</span>
+          <span className="btn-icon-only" aria-hidden>
+            💾
+          </span>
         </button>
-        <button className="ghost" onClick={quit}>
-          Menu
+        <button className="btn" onClick={quit} title="Menu">
+          <span className="lbl">Menu</span>
+          <span className="btn-icon-only" aria-hidden>
+            ✕
+          </span>
         </button>
-        <button className="primary end-turn" onClick={() => endTurn()} disabled={busy || !!state.winner}>
+        <button className="btn btn-end" onClick={() => endTurn()} disabled={busy || !!state.winner}>
           {busy ? 'Calcul…' : 'Fin du tour'}
         </button>
       </div>

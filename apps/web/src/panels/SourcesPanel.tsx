@@ -23,7 +23,7 @@ export function SourcesList() {
 export function SourcesPanel() {
   const openPanel = useStore((s) => s.openPanel);
   return (
-    <Panel title="Sources" subtitle="Données ouvertes utilisées" onClose={() => openPanel(null)}>
+    <Panel title="Sources" kind="Almanach" subtitle="Données ouvertes utilisées" onClose={() => openPanel(null)}>
       <SourcesList />
     </Panel>
   );

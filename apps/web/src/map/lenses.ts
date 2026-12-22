@@ -1,5 +1,6 @@
 import { RISK_KEYS, type GameState, type World } from '@dataciv/engine';
 import { FACTION_COLORS, PALETTE, RAMPS, TERRAIN_COLORS, TERRAIN_LABELS, mix, ramp } from './colors';
+import { SEA_COAST, SEA_DEEP, SEA_SHELF } from './sea';
 
 export type LensId = 'aucune' | 'relief' | 'revenus' | 'diplomes' | 'emploi' | 'energie' | 'risques' | 'culture' | 'population';
 
@@ -19,7 +20,8 @@ export interface LensDef {
   compute(world: World, state: GameState | null): LensResult;
 }
 
-const NO_DATA = 0x2a2f3a;
+const NO_DATA = 0x16344d;
+const OCEAN = 0x0d2a47;
 const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 0 });
 
 /** Rampe continue entre deux bornes, éventuellement en échelle logarithmique. */
@@ -56,9 +58,14 @@ export const LENSES: LensDef[] = [
         const base = TERRAIN_COLORS[terrain] ?? NO_DATA;
         if (!state) return base;
         const tinted = mix(base, FACTION_COLORS[state.tileControl[i]] ?? base, 0.4);
-        return state.explored[i] ? tinted : mix(tinted, 0x0b0f17, 0.7);
+        return state.explored[i] ? tinted : mix(tinted, OCEAN, 0.55);
       });
-      const items = Object.entries(TERRAIN_LABELS).map(([k, label]) => ({ label, color: TERRAIN_COLORS[k] }));
+      const items = [
+        ...Object.entries(TERRAIN_LABELS).map(([k, label]) => ({ label, color: TERRAIN_COLORS[k] })),
+        { label: 'Eaux côtières', color: SEA_COAST },
+        { label: 'Plateau', color: SEA_SHELF },
+        { label: 'Large', color: SEA_DEEP },
+      ];
       return { colors, legend: { kind: 'categories', items } };
     },
   },

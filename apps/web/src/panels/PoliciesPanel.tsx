@@ -20,7 +20,7 @@ export function PoliciesPanel() {
   const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < slots ? [...c, id] : c));
   const dirty = chosen.length !== f.policies.length || changes > 0;
   return (
-    <Panel title="Politiques" subtitle={`${chosen.length} / ${slots} emplacements · ${fmt(f.politicalCapital)} capital politique`} onClose={() => openPanel(null)}>
+    <Panel title="Politiques" kind="Gouvernement" subtitle={`${chosen.length} / ${slots} emplacements · ${fmt(f.politicalCapital)} capital politique`} onClose={() => openPanel(null)}>
       <Section title="Programme">
         <p className="effects">Chaque nouvelle politique coûte {POLICY_CHANGE_COST} de capital politique. La culture et certaines technologies en rapportent.</p>
         <div className="row">

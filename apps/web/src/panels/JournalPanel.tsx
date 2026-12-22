@@ -28,7 +28,7 @@ export function JournalPanel() {
     selectTile(t);
   };
   return (
-    <Panel title="Journal" subtitle="Pourquoi est-ce arrivé ? Survolez les causes." onClose={() => openPanel(null)}>
+    <Panel title="Journal" kind="Chronique" subtitle="Pourquoi est-ce arrivé ? Survolez les causes." onClose={() => openPanel(null)}>
       <Section title="Filtre">
         <label className="row">
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Seulement ma région

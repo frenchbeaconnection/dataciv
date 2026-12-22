@@ -33,6 +33,7 @@ export function Menu() {
   return (
     <div className="menu">
       <div className="menu-card">
+        <div className="cp-kind">Données ouvertes · France</div>
         <h1>DataCiv</h1>
         <p className="muted">
           Un Civilization où chaque case, ville, district et merveille vient des données ouvertes. Premier monde : la France. Un tour = un trimestre, à

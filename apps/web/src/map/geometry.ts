@@ -1,4 +1,5 @@
 import { tileKey, type World } from '@dataciv/engine';
+import { buildSea, type SeaCell } from './sea';
 
 /** Géométrie écran de la grille : unités en km, axe y vers le bas. */
 export interface Geometry {
@@ -7,6 +8,8 @@ export interface Geometry {
   y: Float32Array;
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
   index: Map<number, number>;
+  sea: SeaCell[];
+  seaIndex: Map<number, SeaCell>;
 }
 
 const SQRT3 = Math.sqrt(3);
@@ -28,15 +31,27 @@ export function buildGeometry(world: World): Geometry {
     bounds.minY = Math.min(bounds.minY, y[i] - size);
     bounds.maxY = Math.max(bounds.maxY, y[i] + size);
   }
-  return { size, x, y, bounds, index };
+  const sea = buildSea(world, size);
+  for (const c of sea.cells) {
+    bounds.minX = Math.min(bounds.minX, c.x - size);
+    bounds.maxX = Math.max(bounds.maxX, c.x + size);
+    bounds.minY = Math.min(bounds.minY, c.y - size);
+    bounds.maxY = Math.max(bounds.maxY, c.y + size);
+  }
+  return { size, x, y, bounds, index, sea: sea.cells, seaIndex: sea.index };
+}
+
+/** Sommets d'un hexagone centré en (x, y). */
+export function hexPointsXY(size: number, x: number, y: number, inset = 0): number[] {
+  const s = size - inset;
+  const pts: number[] = [];
+  for (const a of CORNER_ANGLES) pts.push(x + s * Math.cos(a), y - s * Math.sin(a));
+  return pts;
 }
 
 /** Sommets d'une case (x0, y0, x1, y1, …), légèrement réduits par `inset`. */
 export function hexPoints(g: Geometry, tile: number, inset = 0): number[] {
-  const s = g.size - inset;
-  const pts: number[] = [];
-  for (const a of CORNER_ANGLES) pts.push(g.x[tile] + s * Math.cos(a), g.y[tile] - s * Math.sin(a));
-  return pts;
+  return hexPointsXY(g.size, g.x[tile], g.y[tile], inset);
 }
 
 /** Arête partagée avec le voisin `k` (ordre des voisins du moteur). */
@@ -49,8 +64,8 @@ export function edgePoints(g: Geometry, tile: number, k: number): [number, numbe
   ];
 }
 
-/** Case sous un point (arrondi cubique), ou -1. */
-export function tileAt(g: Geometry, px: number, py: number): number {
+/** Coordonnées axiales de la case contenant (px, py). */
+export function axialAt(g: Geometry, px: number, py: number): [number, number] {
   const fr = -py / (1.5 * g.size);
   const fq = px / (SQRT3 * g.size) - fr / 2;
   const fs = -fq - fr;
@@ -62,5 +77,11 @@ export function tileAt(g: Geometry, px: number, py: number): number {
   const ds = Math.abs(rs - fs);
   if (dq > dr && dq > ds) rq = -rr - rs;
   else if (dr > ds) rr = -rq - rs;
+  return [rq, rr];
+}
+
+/** Case terrestre sous un point (arrondi cubique), ou -1. */
+export function tileAt(g: Geometry, px: number, py: number): number {
+  const [rq, rr] = axialAt(g, px, py);
   return g.index.get(tileKey(rq, rr)) ?? -1;
 }

@@ -1,25 +1,30 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 interface PanelProps {
   title: ReactNode;
   subtitle?: ReactNode;
+  kind?: string;
+  accent?: string;
   onClose?: () => void;
   wide?: boolean;
   children: ReactNode;
 }
 
 /** Panneau latéral sur grand écran, tiroir en bas d'écran sur mobile. */
-export function Panel({ title, subtitle, onClose, wide, children }: PanelProps) {
+export function Panel({ title, subtitle, kind, accent, onClose, wide, children }: PanelProps) {
   return (
     <aside className={`panel${wide ? ' panel-wide' : ''}`}>
+      <div className="sheet-grip" aria-hidden />
       <header className="panel-header">
+        <span className="stripe" style={accent ? ({ background: accent } as CSSProperties) : undefined} />
         <div>
+          {kind && <div className="cp-kind">{kind}</div>}
           <h2>{title}</h2>
           {subtitle && <p className="muted">{subtitle}</p>}
         </div>
         {onClose && (
-          <button className="icon-button" onClick={onClose} aria-label="Fermer">
-            ×
+          <button className="icon-btn" onClick={onClose} aria-label="Fermer">
+            ✕
           </button>
         )}
       </header>
